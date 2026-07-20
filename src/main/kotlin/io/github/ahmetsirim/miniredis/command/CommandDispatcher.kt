@@ -2,6 +2,7 @@ package io.github.ahmetsirim.miniredis.command
 
 import io.github.ahmetsirim.miniredis.resp.RespValue
 import io.github.ahmetsirim.miniredis.store.KeyValueStore
+import io.github.ahmetsirim.miniredis.store.Ttl
 
 /**
  * Maps decoded RESP requests to replies, Redis-style: a request is an
@@ -32,6 +33,8 @@ class CommandDispatcher(
             "set" -> set(args)
             "get" -> get(args)
             "del" -> del(args)
+            "expire" -> expire(args)
+            "ttl" -> ttl(args)
             else -> RespValue.Error("ERR unknown command '${parts.first()}'")
         }
     }
@@ -58,6 +61,27 @@ class CommandDispatcher(
     private suspend fun del(args: List<String>): RespValue = when {
         args.isEmpty() -> wrongArity("del")
         else -> RespValue.Integer(store.delete(args).toLong())
+    }
+
+    private suspend fun expire(args: List<String>): RespValue = when (args.size) {
+        2 -> when (val ttlSeconds = args[1].toLongOrNull()) {
+            null -> RespValue.Error("ERR value is not an integer or out of range")
+            else -> RespValue.Integer(if (store.expire(args[0], ttlSeconds)) 1 else 0)
+        }
+        else -> wrongArity("expire")
+    }
+
+    private suspend fun ttl(args: List<String>): RespValue = when (args.size) {
+        1 -> RespValue.Integer(
+            // Redis's sentinel convention: the store's sealed answers
+            // collapse to integers only here, at the wire's edge.
+            when (val ttl = store.ttl(args.single())) {
+                Ttl.NoKey -> -2
+                Ttl.NoExpiry -> -1
+                is Ttl.Remaining -> ttl.seconds
+            },
+        )
+        else -> wrongArity("ttl")
     }
 
     private fun wrongArity(name: String) =
