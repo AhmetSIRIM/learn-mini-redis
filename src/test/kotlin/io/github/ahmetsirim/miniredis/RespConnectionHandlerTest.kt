@@ -1,6 +1,7 @@
 package io.github.ahmetsirim.miniredis
 
 import io.github.ahmetsirim.miniredis.command.CommandDispatcher
+import io.github.ahmetsirim.miniredis.store.KeyValueStore
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -19,7 +20,7 @@ import java.net.Socket
 class RespConnectionHandlerTest {
 
     private val server = TcpServer(
-        handleConnection = respConnectionHandler(CommandDispatcher(store = HashMap())),
+        handleConnection = respConnectionHandler(CommandDispatcher(store = KeyValueStore())),
     )
     private var port = 0
 
