@@ -1,6 +1,7 @@
 package io.github.ahmetsirim.miniredis.command
 
 import io.github.ahmetsirim.miniredis.resp.RespValue
+import io.github.ahmetsirim.miniredis.store.KeyValueStore
 
 /**
  * Maps decoded RESP requests to replies, Redis-style: a request is an
@@ -13,15 +14,15 @@ import io.github.ahmetsirim.miniredis.resp.RespValue
  * decides what to do with it. Exceptions are reserved for the transport
  * actually breaking.
  *
- * The backing store is a plain MutableMap ON PURPOSE at this milestone:
- * it is not safe under concurrent clients yet. Choosing the safety
- * mechanism (Mutex vs actor vs dispatcher confinement) is the next
- * milestone's entire lesson.
+ * dispatch() is suspend because the store now is: confinement makes
+ * every store operation a hop onto its single-threaded dispatcher, and
+ * that suspension point must propagate to the caller instead of being
+ * hidden behind runBlocking.
  */
 class CommandDispatcher(
-    private val store: MutableMap<String, String>,
+    private val store: KeyValueStore,
 ) {
-    fun dispatch(request: RespValue): RespValue {
+    suspend fun dispatch(request: RespValue): RespValue {
         val parts = request.asCommandParts()
             ?: return RespValue.Error("ERR request must be an array of bulk strings")
         val name = parts.first().lowercase()
@@ -41,22 +42,22 @@ class CommandDispatcher(
         else -> wrongArity("ping")
     }
 
-    private fun set(args: List<String>): RespValue = when (args.size) {
+    private suspend fun set(args: List<String>): RespValue = when (args.size) {
         2 -> {
-            store[args[0]] = args[1]
+            store.set(key = args[0], value = args[1])
             RespValue.SimpleString("OK")
         }
         else -> wrongArity("set")
     }
 
-    private fun get(args: List<String>): RespValue = when (args.size) {
-        1 -> RespValue.BulkString(store[args.single()])
+    private suspend fun get(args: List<String>): RespValue = when (args.size) {
+        1 -> RespValue.BulkString(store.get(args.single()))
         else -> wrongArity("get")
     }
 
-    private fun del(args: List<String>): RespValue = when {
+    private suspend fun del(args: List<String>): RespValue = when {
         args.isEmpty() -> wrongArity("del")
-        else -> RespValue.Integer(args.count { store.remove(it) != null }.toLong())
+        else -> RespValue.Integer(store.delete(args).toLong())
     }
 
     private fun wrongArity(name: String) =

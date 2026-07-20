@@ -23,7 +23,7 @@ fun respConnectionHandler(dispatcher: CommandDispatcher): suspend (Socket) -> Un
         var connectionOpen = true
         while (connectionOpen) {
             val reply = try {
-                decoder.decode()?.let(dispatcher::dispatch)
+                decoder.decode()?.let { dispatcher.dispatch(it) }
             } catch (e: RespProtocolException) {
                 connectionOpen = false
                 RespValue.Error("ERR protocol error: ${e.message}")
